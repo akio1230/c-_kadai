@@ -9,10 +9,10 @@ Summoner::Summoner()
 
 void Summoner::Attack()
 {
-	std::cout << name << "‚ªUŒ‚‚µ‚½" << std::endl;
+	std::cout << name << "‚Ì¢Š«‚µ‚½–‚•¨‚Å‚ÌUŒ‚" << std::endl;
 }
 
 void Summoner::Deffence()
 {
-	std::cout << name << "‚ª–hŒä‚µ‚½" << std::endl;
+	std::cout << name << "‚Ì¢Š«‚µ‚½–‚•¨‚ð“÷•Ç‚É‚µ‚½–hŒä" << std::endl;
 }

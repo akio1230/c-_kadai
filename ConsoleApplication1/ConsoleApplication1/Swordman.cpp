@@ -9,10 +9,10 @@ Swordman::Swordman()
 
 void Swordman::Attack()
 {
-	std::cout << name << "‚ªUŒ‚‚µ‚½" << std::endl;
+	std::cout << name << "‚ÌŒ•‚Ìˆê‘M‚ÌUŒ‚" << std::endl;
 }
 
 void Swordman::Deffence()
 {
-	std::cout << name << "‚ª–hŒä‚µ‚½" << std::endl;
+	std::cout << name << "‚ÌŒ•‚Å‚Ì–hŒä" << std::endl;
 }

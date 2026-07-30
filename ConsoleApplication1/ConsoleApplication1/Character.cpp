@@ -9,3 +9,13 @@ Character::~Character()
 {
 
 }
+
+int Character::GetAttack() const
+{
+	return attack;
+}
+
+std::string Character::GetName() const
+{
+	return name;
+}

@@ -9,10 +9,10 @@ Wizeman::Wizeman()
 
 void Wizeman::Attack()
 {
-	std::cout << name << "‚ªUŒ‚‚µ‚½" << std::endl;
+	std::cout << name << "‚Ì–‚–@‚ÌUŒ‚" << std::endl;
 }
 
 void Wizeman::Deffence()
 {
-	std::cout << name << "‚ª–hŒä‚µ‚½" << std::endl;
+	std::cout << name << "‚Ì–‚–@‚Ì‚‚Ì–hŒä‚µ‚½" << std::endl;
 }
