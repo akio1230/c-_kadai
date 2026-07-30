@@ -123,13 +123,21 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Camp.cpp" />
+    <ClCompile Include="Character.cpp" />
     <ClCompile Include="ConsoleApplication1.cpp" />
-    <ClCompile Include="Enemy.cpp" />
-    <ClCompile Include="Player.cpp" />
+    <ClCompile Include="Summoner.cpp" />
+    <ClCompile Include="Swordman.cpp" />
+    <ClCompile Include="Trun.cpp" />
+    <ClCompile Include="Wizeman.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Enemy.h" />
-    <ClInclude Include="Player.h" />
+    <ClInclude Include="Camp.h" />
+    <ClInclude Include="Character.h" />
+    <ClInclude Include="Summoner.h" />
+    <ClInclude Include="Swordman.h" />
+    <ClInclude Include="Trun.h" />
+    <ClInclude Include="Wizeman.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
