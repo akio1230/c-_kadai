@@ -1,6 +1,9 @@
 #include <Windows.h> // WInMain を使うためのヘッダ
 #include <d3d12.h>
 #include <dxgi1_4.h>
+#include <wrl/client.h>
+using Microsoft::WRL::ComPtr;
+
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -50,12 +53,12 @@ void EnableDebugLayer()
 #endif
 }
 
-IDXGIFactory4* CreateFactory()
+ComPtr<IDXGIFactory4> CreateFactory()
 {
-	IDXGIFactory4* factory = nullptr;
+	ComPtr<IDXGIFactory4> factory = nullptr;
 	UINT createFactoryFlags = 0;
 
-#if defind(_DEBUG)
+#if defined(_DEBUG)
 	// デバッグビルドではデバッグフラフを設定
 	createFactoryFlags = DXGI_CREATE_FACTORY_DEBUG;
 #endif
@@ -71,9 +74,9 @@ IDXGIFactory4* CreateFactory()
 	return factory;
 }
 
-IDXGIAdapter1* GetHardwareAdapter(IDXGIFactory4* factory)
+ComPtr<IDXGIAdapter1> GetHardwareAdapter(ComPtr<IDXGIFactory4> factory)
 {
-	IDXGIAdapter1* adapter = nullptr;
+	ComPtr<IDXGIAdapter1> adapter = nullptr;
 
 	// ハードウェアアダプターを順番に取得
 	for (UINT adapterIndex = 0; ; ++adapterIndex)
@@ -91,32 +94,30 @@ IDXGIAdapter1* GetHardwareAdapter(IDXGIFactory4* factory)
 		// ソフトフェアアダプターをスキップ
 		if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
 		{
-			adapter->Release();
 			continue;
 		}
 
 		// DirectX12対応テスト (最後の引数を nullptr にすると作成せず確認のみ行う)
-		if (SUCCEEDED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), nullptr)))
+		if (SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), nullptr)))
 		{
 			return adapter; // 適切なアダプターを発見
 		}
 
-		adapter->Release();
 	}
 
 	return nullptr;
 }
 
-ID3D12Device* CreateD3D12Device(IDXGIFactory4* factory, IDXGIAdapter* adapter)
+ComPtr<ID3D12Device> CreateD3D12Device(ComPtr<IDXGIFactory4> factory, ComPtr<IDXGIAdapter1> adapter)
 {
-	ID3D12Device* device = nullptr;
+	ComPtr<ID3D12Device> device = nullptr;
 	HRESULT hr = E_FAIL;
 
 	// ハードウェアアダプターでデバイス作成を試行
 	if (adapter != nullptr)
 	{
 		hr = D3D12CreateDevice(
-			adapter,                // 使用するアダプター
+			adapter.Get(),          // 使用するアダプター
 			D3D_FEATURE_LEVEL_11_0, // 最小機能レベル
 			IID_PPV_ARGS(&device)   // 作成されるデバイス
 		);
@@ -125,12 +126,11 @@ ID3D12Device* CreateD3D12Device(IDXGIFactory4* factory, IDXGIAdapter* adapter)
 	if (FAILED(hr))
 	{
 		// フォールバック：WAPP(ソフトウェアアダプター)を試行
-		IDXGIAdapter* warpAdapter = nullptr;
+		ComPtr<IDXGIAdapter> warpAdapter = nullptr;
 		hr = factory->EnumWarpAdapter(IID_PPV_ARGS(&warpAdapter));
 		if (SUCCEEDED(hr))
 		{
-			hr = D3D12CreateDevice(warpAdapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
-			warpAdapter->Release();    // デバイス作成後は不要なので開放
+			hr = D3D12CreateDevice(warpAdapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
 		}
 
 		if (FAILED(hr))
@@ -145,7 +145,7 @@ ID3D12Device* CreateD3D12Device(IDXGIFactory4* factory, IDXGIAdapter* adapter)
 	return device;
 }
 
-ID3D12CommandQueue* CreateCommandQueue(ID3D12Device* device)
+ComPtr<ID3D12CommandQueue> CreateCommandQueue(ComPtr<ID3D12Device> device)
 {
 	// コマンドキューの設定
 	D3D12_COMMAND_QUEUE_DESC queueDesc = {};
@@ -154,7 +154,7 @@ ID3D12CommandQueue* CreateCommandQueue(ID3D12Device* device)
 	queueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;    // 特別フラグなし
 	queueDesc.NodeMask = 0;                             // 単一GPU使用
 
-	ID3D12CommandQueue* commandQueue = nullptr;
+	ComPtr<ID3D12CommandQueue> commandQueue = nullptr;
 	HRESULT hr = device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&commandQueue));
 
 	if (FAILED(hr))
@@ -169,7 +169,7 @@ ID3D12CommandQueue* CreateCommandQueue(ID3D12Device* device)
 	return commandQueue;
 }
 
-IDXGISwapChain3* CreateSwapChain(IDXGIFactory4* factory, ID3D12CommandQueue* commandQueue, HWND hwnd)
+ComPtr<IDXGISwapChain3> CreateSwapChain(ComPtr<IDXGIFactory4> factory, ComPtr<ID3D12CommandQueue> commandQueue, HWND hwnd)
 {
 	// スワップチェーンの詳細設定
 	DXGI_SWAP_CHAIN_DESC1 swapChainDesc = {};
@@ -183,7 +183,7 @@ IDXGISwapChain3* CreateSwapChain(IDXGIFactory4* factory, ID3D12CommandQueue* com
 
 	IDXGISwapChain1* swapChain1 = nullptr;
 	HRESULT hr = factory->CreateSwapChainForHwnd(
-		commandQueue,      // コマンドキュー
+		commandQueue.Get(),      // コマンドキュー
 		hwnd,              // ターゲットウィンドウ
 		&swapChainDesc,    // 設定
 		nullptr,           // フルスクリーン設定
@@ -198,7 +198,7 @@ IDXGISwapChain3* CreateSwapChain(IDXGIFactory4* factory, ID3D12CommandQueue* com
 	}
 
 	// より高機能なインターフェースを取得
-	IDXGISwapChain3* swapChain = nullptr;
+	ComPtr<IDXGISwapChain3> swapChain = nullptr;
 	hr = swapChain1->QueryInterface(IID_PPV_ARGS(&swapChain));
 	swapChain1->Release();
 
@@ -246,20 +246,14 @@ int WINAPI WinMain(
 	ShowWindow(hwnd, nCmdShow);      // ウィンドウを表示
 
 	EnableDebugLayer();															// 1. デバッグレイヤー
-	IDXGIFactory4* factory = CreateFactory();                                   // 2. DXGI ファクトリー
-	IDXGIAdapter1* adapter = GetHardwareAdapter(factory);                       // 3. アダプター
-	ID3D12Device* device = CreateD3D12Device(factory, adapter);                 // 4. デバイス
-	ID3D12CommandQueue* commandQueue = CreateCommandQueue(device);              // 5. コマンドキュー
-	IDXGISwapChain3* swapChain = CreateSwapChain(factory, commandQueue, hwnd);  // 6. スワップチェーン
+	ComPtr<IDXGIFactory4> factory = CreateFactory();                                   // 2. DXGI ファクトリー
+	ComPtr<IDXGIAdapter1> adapter = GetHardwareAdapter(factory);                       // 3. アダプター
+	ComPtr<ID3D12Device> device = CreateD3D12Device(factory, adapter);                 // 4. デバイス
+	ComPtr<ID3D12CommandQueue> commandQueue = CreateCommandQueue(device);              // 5. コマンドキュー
+	ComPtr<IDXGISwapChain3> swapChain = CreateSwapChain(factory, commandQueue, hwnd);  // 6. スワップチェーン
 
 
-	// メッセージループ
-	MSG msg{};    // メッセージを格納する構造体
-	while (GetMessage(&msg, NULL, 0, 0)) // メッセージが来るまで待機
-	{
-		TranslateMessage(&msg);          // キーボードメッセージを使いやすい形に変換
-		DispatchMessage(&msg);           // 適切なウィンドウプロシージャに送信
-	}
+
 
 	// RTVディスクリプタヒープの作成例
 	D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc = {};
@@ -267,7 +261,7 @@ int WINAPI WinMain(
 	rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
 	rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;   // RTV用はシェーダから参照しない
 
-	ID3D12DescriptorHeap* rtvHeap;
+	ComPtr<ID3D12DescriptorHeap> rtvHeap;
 	device->CreateDescriptorHeap(&rtvHeapDesc, IID_PPV_ARGS(&rtvHeap));
 
 	// RTVハンドルの取得例
@@ -278,7 +272,7 @@ int WINAPI WinMain(
 	rtvHandle.ptr += rtvDescriptorSize;
 
 	// レンダーターゲット作成例
-	ID3D12Resource* renderTargets[2];   // スワップチェーンでバッファが2つあるのでダブルバッファで
+	ComPtr<ID3D12Resource> renderTargets[2];   // スワップチェーンでバッファが2つあるのでダブルバッファで
 
 	for (int i = 0; i < 2; i++)
 	{
@@ -290,11 +284,11 @@ int WINAPI WinMain(
 		rtvHandle.ptr += i * rtvDescriptorSize;
 
 		// RTVの作成
-		device->CreateRenderTargetView(renderTargets[i], nullptr, rtvHandle);
+		device->CreateRenderTargetView(renderTargets[i].Get(), nullptr, rtvHandle);
 	}
 
 	// コマンドアロケータ作成例
-	ID3D12CommandAllocator* commandAllocators[2];
+	ComPtr<ID3D12CommandAllocator> commandAllocators[2];
 
 	for (int i = 0; i < 2; i++)
 	{
@@ -305,11 +299,11 @@ int WINAPI WinMain(
 	}
 
 	// コマンドリスト作成例
-	ID3D12GraphicsCommandList* commandList;
+	ComPtr<ID3D12GraphicsCommandList> commandList;
 	device->CreateCommandList(
 		0,
 		D3D12_COMMAND_LIST_TYPE_DIRECT,
-		commandAllocators[0],  // 作成時は先頭のアロケータを指定
+		commandAllocators[0].Get(),  // 作成時は先頭のアロケータを指定
 		nullptr,
 		IID_PPV_ARGS(&commandList)
 	);
@@ -324,18 +318,18 @@ int WINAPI WinMain(
     //    GPU 実行完了をフェンスで待機しておくこと（後述）
     // コマンドアロケータとコマンドリストをリセット
 	commandAllocators[currentBackBuffer]->Reset();
-	commandList->Reset(commandAllocators[currentBackBuffer], nullptr);
+	commandList->Reset(commandAllocators[currentBackBuffer].Get(), nullptr);
 
 	// レンダーターゲットを「絵を描く状態」に変更する (リソースバリア)
 	D3D12_RESOURCE_BARRIER barrier = {};
 	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-	barrier.Transition.pResource = renderTargets[currentBackBuffer];
+	barrier.Transition.pResource = renderTargets[currentBackBuffer].Get();
 	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	commandList->ResourceBarrier(1, &barrier);
 
 	// レンダーターゲットの取得
-	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
 	rtvHandle.ptr += currentBackBuffer * rtvDescriptorSize;
 
 	// 画面クリア (青色)
@@ -351,10 +345,11 @@ int WINAPI WinMain(
 	commandList->Close();
 
 	// 「画面をクリアする」コマンドリストを実行 → GPU が記録内容の実行を開始する
-	commandQueue->ExecuteCommandLists(1, (ID3D12CommandList**)&commandList);
+	ID3D12CommandList* lists[] = { commandList.Get() };
+	commandQueue->ExecuteCommandLists(1, lists);
 
 	// フェンスの生成例
-	ID3D12Fence* fence;
+	ComPtr<ID3D12Fence> fence;
 	UINT64 fenceValue = 0;
 	HANDLE fenceEvent;
 
@@ -365,7 +360,7 @@ int WINAPI WinMain(
 
 	// GPU で行われているコマンドリストの処理が終わったら 1 になるように設定する
 	fenceValue = 1;
-	commandQueue->Signal(fence, fenceValue);
+	commandQueue->Signal(fence.Get(), fenceValue);
 
 	// まだ 1 になったいない (GPU処理が終わっていない)
 	if (fence->GetCompletedValue() < fenceValue)
@@ -377,8 +372,7 @@ int WINAPI WinMain(
 	}
 
 	// △ 非効率な実装例（動作はするが毎フレーム GPU 完了を待つ）
-	commandQueue->ExecuteCommandLists(1, (ID3D12CommandList**)&commandList);
-	commandQueue->Signal(fence, ++fenceValue);
+	commandQueue->Signal(fence.Get(), ++fenceValue);
 
 	// 毎フレーム待機 (効率が悪い)
 	if (fence->GetCompletedValue() < fenceValue)
@@ -387,7 +381,18 @@ int WINAPI WinMain(
 		WaitForSingleObject(fenceEvent, INFINITE);
 	}
 
+	swapChain->Present(1, 0);
 
+	
+
+
+		// メッセージループ
+	MSG msg{};    // メッセージを格納する構造体
+	while (GetMessage(&msg, NULL, 0, 0)) // メッセージが来るまで待機
+	{
+		TranslateMessage(&msg);          // キーボードメッセージを使いやすい形に変換
+		DispatchMessage(&msg);           // 適切なウィンドウプロシージャに送信
+	}
 
 	return 0;
 }
