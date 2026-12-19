@@ -1,13 +1,25 @@
 #include <Windows.h> // WInMain を使うためのヘッダ
 #include <d3d12.h>
 #include <dxgi1_4.h>
+#include <DirectXMath.h>
 #include <wrl/client.h>
+#include <cstring>
+#include <d3dcompiler.h>
 using Microsoft::WRL::ComPtr;
 
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
+#pragma comment(lib, "d3dcompiler.lib")
+
+struct Vertex
+{
+	DirectX::XMFLOAT3 position;  // 頂点座標 (x, y, z)
+	DirectX::XMFLOAT4 color;     // 頂点色 (r, g, b, a)
+};
+
+
 
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -17,16 +29,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case WM_DESTROY:  // ×ボタンが押された時
 		PostQuitMessage(0);  // 「アプリを終了します」とWindowsに通知
 		return 0;
-	case WM_PAINT:    // ウィンドウの再描画が必要な時
-		// 画面を更新する処理をここに書く
-		return 0;
-	case WM_KEYDOWN:  // キーが押された時
-		// キー入力の処理をここに書く
-		return 0;
+	//case WM_PAINT:    // ウィンドウの再描画が必要な時
+	//	// 画面を更新する処理をここに書く
+	//	return 0;
+	//case WM_KEYDOWN:  // キーが押された時
+	//	// キー入力の処理をここに書く
+	//	return 0;
 	}
 	// 自分で処理しないメッセージはWindowsに任せる
 	return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
+
+//LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 
 
@@ -34,21 +48,18 @@ void EnableDebugLayer()
 {
 #if defined(_DEBUG)
 	// デバッグインターフェースを取得
-	ID3D12Debug* debugController = nullptr;
+	ComPtr<ID3D12Debug> debugController = nullptr;
 	if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debugController))))
 	{
 		// デバッグレイヤーを有効化
 		debugController->EnableDebugLayer();
 
 		// より詳細な検証を有効か (任意。動作は重くなる)
-		ID3D12Debug1* debugController1 = nullptr;
+		ComPtr<ID3D12Debug1> debugController1 = nullptr;
 		if (SUCCEEDED(debugController->QueryInterface(IID_PPV_ARGS(&debugController1))))
 		{
 			debugController1->SetEnableGPUBasedValidation(TRUE);
-			debugController1->Release();     // 設定後は不要なので開放
 		}
-
-		debugController->Release();      // 設定後は不要なので開放
 	}
 #endif
 }
@@ -181,7 +192,7 @@ ComPtr<IDXGISwapChain3> CreateSwapChain(ComPtr<IDXGIFactory4> factory, ComPtr<ID
 	swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;     // 高速切替
 	swapChainDesc.SampleDesc.Count = 1;                           // マルチサンプリングなし
 
-	IDXGISwapChain1* swapChain1 = nullptr;
+	ComPtr<IDXGISwapChain1> swapChain1 = nullptr;
 	HRESULT hr = factory->CreateSwapChainForHwnd(
 		commandQueue.Get(),      // コマンドキュー
 		hwnd,              // ターゲットウィンドウ
@@ -200,7 +211,6 @@ ComPtr<IDXGISwapChain3> CreateSwapChain(ComPtr<IDXGIFactory4> factory, ComPtr<ID
 	// より高機能なインターフェースを取得
 	ComPtr<IDXGISwapChain3> swapChain = nullptr;
 	hr = swapChain1->QueryInterface(IID_PPV_ARGS(&swapChain));
-	swapChain1->Release();
 
 	if (FAILED(hr))
 	{
@@ -245,6 +255,7 @@ int WINAPI WinMain(
 
 	ShowWindow(hwnd, nCmdShow);      // ウィンドウを表示
 
+	// D3D12初期化
 	EnableDebugLayer();															// 1. デバッグレイヤー
 	ComPtr<IDXGIFactory4> factory = CreateFactory();                                   // 2. DXGI ファクトリー
 	ComPtr<IDXGIAdapter1> adapter = GetHardwareAdapter(factory);                       // 3. アダプター
@@ -311,42 +322,109 @@ int WINAPI WinMain(
 	// 初期状態でクローズしておく
 	commandList->Close();
 
-	// 現在のバックバッファインデックスを取得
-	UINT currentBackBuffer = swapChain->GetCurrentBackBufferIndex();
 	
-	// ※ アロケータのリセット前に、このアロケータを使ったコマンドの
-    //    GPU 実行完了をフェンスで待機しておくこと（後述）
-    // コマンドアロケータとコマンドリストをリセット
-	commandAllocators[currentBackBuffer]->Reset();
-	commandList->Reset(commandAllocators[currentBackBuffer].Get(), nullptr);
+	Vertex triangleVertices[] =
+	{
+		// 上頂点 (赤色)
+		{ { 0.0f, 0.5f, 0.0f }, { 1.0f, 0.0f, 0.0f, 1.0f} },
+		// 右下頂点 (緑色)
+		{ { 0.5f, -0.5f, 0.0f}, { 0.0f, 1.0f, 0.0f, 1.0f} },
+		// 左下頂点 (青色)
+		{ { -0.5f, -0.5f, 0.0f},{ 0.0f, 0.0f, 1.0f, 1.0f} }
+	};
 
-	// レンダーターゲットを「絵を描く状態」に変更する (リソースバリア)
-	D3D12_RESOURCE_BARRIER barrier = {};
-	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-	barrier.Transition.pResource = renderTargets[currentBackBuffer].Get();
-	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	commandList->ResourceBarrier(1, &barrier);
+	// 1. 「CPUからデータを送り込めるメモリを使いたい」
+	D3D12_HEAP_PROPERTIES heapProperty{};
+	heapProperty.Type                 = D3D12_HEAP_TYPE_UPLOAD;
+	heapProperty.CPUPageProperty      = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+	heapProperty.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+	heapProperty.CreationNodeMask     = 1;
+	heapProperty.VisibleNodeMask      = 1;
 
-	// レンダーターゲットの取得
-    rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
-	rtvHandle.ptr += currentBackBuffer * rtvDescriptorSize;
+	// 2. 「頂点データ分のサイズの1次元バッファがほしい」
+	D3D12_RESOURCE_DESC resourceDesc{};
+	resourceDesc.Dimension			= D3D12_RESOURCE_DIMENSION_BUFFER;
+	resourceDesc.Alignment			= 0;
+	resourceDesc.Width				= sizeof(triangleVertices);
+	resourceDesc.Height				= 1;
+	resourceDesc.DepthOrArraySize   = 1;
+	resourceDesc.MipLevels		    = 1;
+	resourceDesc.Format             = DXGI_FORMAT_UNKNOWN;
+	resourceDesc.SampleDesc.Count   = 1;
+	resourceDesc.SampleDesc.Quality = 0;
+	resourceDesc.Layout             = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+	resourceDesc.Flags              = D3D12_RESOURCE_FLAG_NONE;
 
-	// 画面クリア (青色)
-	float clearColor[] = { 0.0f, 0.0f, 1.0f, 1.0f };
-	commandList->ClearRenderTargetView(rtvHandle, clearColor, 0, nullptr);
+	// 3. 「上記の条件でリソースを作成」
+	ComPtr<ID3D12Resource> vertexBuffer;
+	device->CreateCommittedResource(
+		&heapProperty,                     // どこのメモリを使うか
+		D3D12_HEAP_FLAG_NONE,              // ヒープフラグ
+		&resourceDesc,                     // どんなリソースを作るか
+		D3D12_RESOURCE_STATE_GENERIC_READ, // 初期状態
+		nullptr,                           // クリア値
+		IID_PPV_ARGS(&vertexBuffer)        // 作成されるリソース
+	);
 
-	// レンダーターゲットを「絵を出す状態」に変更する (リソースバリア)
-	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
-	commandList->ResourceBarrier(1, &barrier);
+	// 頂点バッファにデータを転送する
+	// CPU	からアクセス可能なアドレスを作成
+	Vertex* data{};
 
-	// コマンドリストをクローズ
-	commandList->Close();
+	// バッファマップ (CPUから更新開始)
+	// vertexBuffer を直接利用するのではなく、data を介して更新するイメージ
+	vertexBuffer->Map(0, nullptr, reinterpret_cast<void**>(&data));
 
-	// 「画面をクリアする」コマンドリストを実行 → GPU が記録内容の実行を開始する
-	ID3D12CommandList* lists[] = { commandList.Get() };
-	commandQueue->ExecuteCommandLists(1, lists);
+	// 頂点データをコピー 
+	memcpy(data, triangleVertices, sizeof(triangleVertices));
+
+	// コピーが終わっのでマップ解除 (CPUから更新終了)
+	// ここまで来たら GPU から参照できるメモリ領域にコピー済みなので、triangleVertics は不要になる
+	vertexBuffer->Unmap(0, nullptr);
+
+	// 描画の際に利用するビュー
+	D3D12_VERTEX_BUFFER_VIEW vertexBufferView;
+
+	vertexBufferView.BufferLocation = vertexBuffer->GetGPUVirtualAddress(); // GPU から見たときのデータ格納アドレス (GPU 仮想アドレス)
+	vertexBufferView.StrideInBytes = sizeof(Vertex);                        // 1頂点のサイズ
+	vertexBufferView.SizeInBytes = sizeof(triangleVertices);                // 全体のサイズ
+
+	// インデックスデータ (16bit符号なし整数)
+	UINT16 triangleIndices[] = { 0, 1, 2 };
+
+	UINT compileFlags = 0;
+#if defined(_DEBUG)
+	compileFlags = D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
+#endif
+
+	ComPtr<ID3DBlob> vertexShader = nullptr;
+	ComPtr<ID3DBlob> pixelShader  = nullptr;
+	ComPtr<ID3DBlob> error		  = nullptr; // コンパイル成功時は nullptrのまま
+
+	// 頂点シェーダのコンパイル
+	HRESULT hr = D3DCompileFromFile(
+		L"VertexShader.hlsl",     // ソースファイル
+		nullptr,				  // マクロ定義 
+		nullptr,				  // インクルードハンドラ
+		"vs",					  // エントリーポイント
+		"vs_5_0",                 // シェーダーモデル
+		compileFlags,			  // コンパイルフラグ
+		0,                        // エフェクトフラグ
+		&vertexShader,            // コンパイル情報 
+		&error					  // エラー情報
+	);
+
+
+	// ピクセルシェーダのコンパイル
+	hr = D3DCompileFromFile(
+		L"PixelShader.hlsl",nullptr, nullptr,
+		"ps", "ps_5_0", compileFlags, 0,
+		&pixelShader, &error
+	);
+
+	// 描画に必要なリソースをシェーダに伝える
+	// 今回は特にリソースを利用しないので空で用意する
+	D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc{};
+
 
 	// フェンスの生成例
 	ComPtr<ID3D12Fence> fence;
@@ -358,41 +436,78 @@ int WINAPI WinMain(
 	// フェンスイベントの生成
 	fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
 
-	// GPU で行われているコマンドリストの処理が終わったら 1 になるように設定する
-	fenceValue = 1;
-	commandQueue->Signal(fence.Get(), fenceValue);
+	// GPU の処理完了を待つ関数
+	auto waitForGpu = [&]()
+		{
+			// GPU の処理が終わったら fenceValue になるように設定する
+			commandQueue->Signal(fence.Get(), ++fenceValue);
 
-	// まだ 1 になったいない (GPU処理が終わっていない)
-	if (fence->GetCompletedValue() < fenceValue)
-	{
-		// フェンス値が 1 に達したら fenceEvent をシグナル状態にする
-		fence->SetEventOnCompletion(fenceValue, fenceEvent);
-		// fenceEvent がシグナル状態になるまで CPU を止める
-		WaitForSingleObject(fenceEvent, INFINITE);
-	}
-
-	// △ 非効率な実装例（動作はするが毎フレーム GPU 完了を待つ）
-	commandQueue->Signal(fence.Get(), ++fenceValue);
-
-	// 毎フレーム待機 (効率が悪い)
-	if (fence->GetCompletedValue() < fenceValue)
-	{
-		fence->SetEventOnCompletion(fenceValue, fenceEvent);
-		WaitForSingleObject(fenceEvent, INFINITE);
-	}
-
-	swapChain->Present(1, 0);
-
-	
-
+			// まだ終わっていなければ待つ
+			if (fence->GetCompletedValue() < fenceValue)
+			{
+				// フェンス値が fenceValue に達したら fenceEvent をシグナル状態にする
+				fence->SetEventOnCompletion(fenceValue, fenceEvent);
+				// fenceEvent がシグナル状態になるまで CPU を止める
+				WaitForSingleObject(fenceEvent, INFINITE);
+			}
+		};
 
 		// メッセージループ
 	MSG msg{};    // メッセージを格納する構造体
-	while (GetMessage(&msg, NULL, 0, 0)) // メッセージが来るまで待機
+	while (msg.message != WM_QUIT) // メッセージが来るまで待機
 	{
-		TranslateMessage(&msg);          // キーボードメッセージを使いやすい形に変換
-		DispatchMessage(&msg);           // 適切なウィンドウプロシージャに送信
+		if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
+		{
+
+			TranslateMessage(&msg);          // キーボードメッセージを使いやすい形に変換
+			DispatchMessage(&msg);           // 適切なウィンドウプロシージャに送信
+			continue;
+		}
+	
+
+		UINT currentBackBuffer = swapChain->GetCurrentBackBufferIndex();
+
+		// ※ アロケータのリセット前に、このアロケータを使ったコマンドの
+		//    GPU 実行完了をフェンスで待機しておくこと（後述）
+		// コマンドアロケータとコマンドリストをリセット
+		commandAllocators[currentBackBuffer]->Reset();
+		commandList->Reset(commandAllocators[currentBackBuffer].Get(), nullptr);
+
+		// レンダーターゲットを「絵を描く状態」に変更する (リソースバリア)
+		D3D12_RESOURCE_BARRIER barrier = {};
+		barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+		barrier.Transition.pResource = renderTargets[currentBackBuffer].Get();
+		barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;   // ← 追加
+		barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+		barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+		commandList->ResourceBarrier(1, &barrier);
+
+		// レンダーターゲットの取得
+		rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+		rtvHandle.ptr += currentBackBuffer * rtvDescriptorSize;
+
+		// 画面クリア (青色)
+		float clearColor[] = { 0.0f, 0.0f, 1.0f, 1.0f };
+		commandList->ClearRenderTargetView(rtvHandle, clearColor, 0, nullptr);
+
+		// レンダーターゲットを「絵を出す状態」に変更する (リソースバリア)
+		barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+		barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+		commandList->ResourceBarrier(1, &barrier);
+
+		// コマンドリストをクローズ
+		commandList->Close();
+
+		// 「画面をクリアする」コマンドリストを実行 → GPU が記録内容の実行を開始する
+		ID3D12CommandList* lists[] = { commandList.Get() };
+		commandQueue->ExecuteCommandLists(1, lists);
+		swapChain->Present(1, 0);
+
+		waitForGpu();
 	}
+
+	waitForGpu();
+	CloseHandle(fenceEvent);
 
 	return 0;
 }
